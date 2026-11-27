@@ -21,9 +21,13 @@ else()
     pkg_check_modules(Harfbuzz REQUIRED IMPORTED_TARGET harfbuzz)
 endif()
 
-target_sources(st PRIVATE st.c x.c)
+target_sources(st PRIVATE st.c x.c boxdraw.c)
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.1)
-    target_sources(st PRIVATE FILE_SET HEADERS FILES st.h win.h arg.h)
+    target_sources(
+        st
+        PRIVATE
+        FILE_SET HEADERS
+            FILES st.h win.h arg.h boxdraw_data.h)
 endif()
 target_link_libraries(
     st
@@ -49,4 +53,5 @@ if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config.h")
 endif()
 
 install(TARGETS st)
-# install(FILES st.desktop DESTINATION "share/applications")
+install(FILES st.desktop DESTINATION "share/applications")
+install(FILES st.1 DESTINATION "share/man")

@@ -1630,6 +1630,10 @@ void tsetchar(
     term.dirty[y] = 1;
     line[x] = *attr;
     line[x].u = u;
+    if (isboxdraw(u))
+    {
+        line[x].mode |= ATTR_BOXDRAW;
+    }
 }
 
 void tclearregion(

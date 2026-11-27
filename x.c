@@ -94,6 +94,7 @@ typedef struct
     int cw;     /* char width  */
     int mode;   /* window state/mode flags */
     int cursor; /* cursor style */
+    int hborderpx, vborderpx;
 } TermWindow;
 
 typedef struct
@@ -157,7 +158,7 @@ typedef struct
 
 static inline ushort sixd_to_16bit(int);
 static int xmakeglyphfontspecs(XftGlyphFontSpec *, const Glyph *, int, int, int);
-static void xdrawglyphfontspecs(const XftGlyphFontSpec *, Glyph, int, int, int);
+static void xdrawglyphfontspecs(const XftGlyphFontSpec *, Glyph, int, int, int, int);
 static void xdrawglyph(Glyph, int, int);
 static void xclear(int, int, int, int);
 static int xgeommasktogravity(int);
@@ -202,7 +203,7 @@ static void mousesel(XEvent *, int);
 static void mousereport(XEvent *);
 static char *kmap(KeySym, uint);
 static int match(uint, uint);
-
+static void XLoadSpareFontsForZoom(const Arg *);
 static void run(void);
 static void usage(void);
 
@@ -322,7 +323,7 @@ void zoom(
 {
     Arg larg;
 
-    larg.f = usedfontsize + arg->f;
+    larg.f = MAX(usedfontsize + arg->f, 5);
     zoomabs(&larg);
 }
 
@@ -332,7 +333,7 @@ void zoomabs(
 {
     xunloadfonts();
     xloadfonts(usedfont, arg->f);
-    xloadsparefonts();
+    XLoadSpareFontsForZoom(arg);
     cresize(0, 0);
     redraw();
     xhints();
@@ -362,7 +363,7 @@ int evcol(
     XEvent *e
 )
 {
-    int x = e->xbutton.x - borderpx;
+    int x = e->xbutton.x - win.hborderpx;
     LIMIT(x, 0, win.tw - 1);
     return x / win.cw;
 }
@@ -371,7 +372,7 @@ int evrow(
     XEvent *e
 )
 {
-    int y = e->xbutton.y - borderpx;
+    int y = e->xbutton.y - win.vborderpx;
     LIMIT(y, 0, win.th - 1);
     return y / win.ch;
 }
@@ -872,6 +873,8 @@ void cresize(
 
     col = (win.w - 2 * borderpx) / win.cw;
     row = (win.h - 2 * borderpx) / win.ch;
+    win.hborderpx = (win.w - col * win.cw) / 2;
+    win.vborderpx = (win.h - row * win.ch) / 2;
     col = MAX(1, col);
     row = MAX(1, row);
 
@@ -1047,8 +1050,8 @@ void xhints(
     sizeh->flags = PSize | PResizeInc | PBaseSize | PMinSize;
     sizeh->height = win.h;
     sizeh->width = win.w;
-    sizeh->height_inc = win.ch;
-    sizeh->width_inc = win.cw;
+    sizeh->height_inc = 1;
+    sizeh->width_inc = 1;
     sizeh->base_height = 2 * borderpx;
     sizeh->base_width = 2 * borderpx;
     sizeh->min_height = win.ch + 2 * borderpx;
@@ -1260,7 +1263,114 @@ void xloadfonts(
 
     FcPatternDestroy(pattern);
 }
+void XLoadSpareFontsForZoom(
+    const Arg *const pa
+)
+{
+    FcPattern *pattern;
+    double sizeshift, fontval, fontsize = (*pa).f;
+    int fc;
+    char **fp;
+    const char *pcsCurrentFont = NULL;
 
+    if (frclen != 0)
+    {
+        die("can't embed spare fonts. cache isn't empty");
+    }
+
+    /* Calculate count of spare fonts */
+    char **font2 = &font[1];
+    fc = (sizeof(font) / sizeof(*font)) - 1;
+    if (fc == 0)
+    {
+        return;
+    }
+
+    /* Allocate memory for cache entries. */
+    if (frccap < 4 * fc)
+    {
+        frccap += 4 * fc - frccap;
+        frc = xrealloc(frc, frccap * sizeof(Fontcache));
+    }
+
+    for (fp = font2; fp - font2 < fc; ++fp)
+    {
+        pcsCurrentFont = *fp;
+        if (*pcsCurrentFont == '-')
+        {
+            pattern = XftXlfdParse(pcsCurrentFont, False, False);
+        }
+        else
+        {
+            pattern = FcNameParse((FcChar8 *)pcsCurrentFont);
+        }
+
+        if (!pattern)
+        {
+            die("can't open spare font %s\n", *fp);
+        }
+
+        if (defaultfontsize > 0)
+        {
+
+            FcPatternDel(pattern, FC_PIXEL_SIZE);
+            FcPatternDel(pattern, FC_SIZE);
+            FcPatternAddDouble(pattern, FC_PIXEL_SIZE, (double)fontsize);
+            usedfontsize = fontsize;
+        }
+        else
+        {
+            if (FcPatternGetDouble(pattern, FC_PIXEL_SIZE, 0, &fontval) == FcResultMatch)
+            {
+                usedfontsize = fontval;
+            }
+            else if (FcPatternGetDouble(pattern, FC_SIZE, 0, &fontval) == FcResultMatch)
+            {
+                usedfontsize = fontval;
+            }
+            else
+            {
+                /*
+                 * Default font size is 12, if none given. This is to
+                 * have a known usedfontsize value.
+                 */
+                FcPatternAddDouble(pattern, FC_PIXEL_SIZE, 12);
+                usedfontsize = 12;
+            }
+            if (defaultfontsize <= 0 && fontsize == 0)
+            {
+                defaultfontsize = usedfontsize;
+            }
+        }
+        if (xloadsparefont(pattern, FRC_NORMAL))
+        {
+            die("can't open spare font %s\n", *fp);
+        }
+
+        FcPatternDel(pattern, FC_SLANT);
+        FcPatternAddInteger(pattern, FC_SLANT, FC_SLANT_ITALIC);
+        if (xloadsparefont(pattern, FRC_ITALIC))
+        {
+            die("can't open spare font %s\n", *fp);
+        }
+
+        FcPatternDel(pattern, FC_WEIGHT);
+        FcPatternAddInteger(pattern, FC_WEIGHT, FC_WEIGHT_BOLD);
+        if (xloadsparefont(pattern, FRC_ITALICBOLD))
+        {
+            die("can't open spare font %s\n", *fp);
+        }
+
+        FcPatternDel(pattern, FC_SLANT);
+        FcPatternAddInteger(pattern, FC_SLANT, FC_SLANT_ROMAN);
+        if (xloadsparefont(pattern, FRC_BOLD))
+        {
+            die("can't open spare font %s\n", *fp);
+        }
+
+        FcPatternDestroy(pattern);
+    }
+}
 int xloadsparefont(
     FcPattern *pattern, int flags
 )
@@ -1530,8 +1640,8 @@ void xinit(
     xloadcols();
 
     /* adjust fixed window geometry */
-    win.w = 2 * borderpx + cols * win.cw;
-    win.h = 2 * borderpx + rows * win.ch;
+    win.w = 2 * win.hborderpx + 2 * borderpx + cols * win.cw;
+    win.h = 2 * win.vborderpx + 2 * borderpx + rows * win.ch;
     if (xw.gm & XNegative)
     {
         xw.l += DisplayWidth(xw.dpy, xw.scr) - win.w - 2;
@@ -1630,13 +1740,14 @@ void xinit(
     {
         xsel.xtarget = XA_STRING;
     }
+    boxdraw_xinit(xw.dpy, xw.cmap, xw.draw, xw.vis);
 }
 
 int xmakeglyphfontspecs(
     XftGlyphFontSpec *specs, const Glyph *glyphs, int len, int x, int y
 )
 {
-    float winx = borderpx + x * win.cw, winy = borderpx + y * win.ch, xp, yp;
+    float winx = win.hborderpx + x * win.cw, winy = win.vborderpx + y * win.ch, xp, yp;
     ushort mode, prevmode = USHRT_MAX;
     Font *font = &dc.font;
     int frcflags = FRC_NORMAL;
@@ -1687,7 +1798,16 @@ int xmakeglyphfontspecs(
         }
 
         /* Lookup character index with default font. */
-        glyphidx = XftCharIndex(xw.dpy, font->match, rune);
+        if (mode & ATTR_BOXDRAW)
+        {
+            /* minor shoehorning: boxdraw uses only this ushort */
+            glyphidx = boxdrawindex(&glyphs[i]);
+        }
+        else
+        {
+            /* Lookup character index with default font. */
+            glyphidx = XftCharIndex(xw.dpy, font->match, rune);
+        }
         if (glyphidx)
         {
             specs[numspecs].font = font->match;
@@ -1777,13 +1897,13 @@ int xmakeglyphfontspecs(
 
     return numspecs;
 }
-
 void xdrawglyphfontspecs(
-    const XftGlyphFontSpec *specs, Glyph base, int len, int x, int y
+    const XftGlyphFontSpec *specs, Glyph base, int len, int x, int y, int dmode
 )
 {
     int charlen = len * ((base.mode & ATTR_WIDE) ? 2 : 1);
-    int winx = borderpx + x * win.cw, winy = borderpx + y * win.ch, width = charlen * win.cw;
+    int winx = win.hborderpx + x * win.cw, winy = win.vborderpx + y * win.ch,
+        width = charlen * win.cw;
     Color *fg, *bg, *temp, revfg, revbg, truefg, truebg;
     XRenderColor colfg, colbg;
     XRectangle r;
@@ -1896,56 +2016,58 @@ void xdrawglyphfontspecs(
         fg = bg;
     }
 
-    /* Intelligent cleaning up of the borders. */
-    if (x == 0)
+    if (dmode & DRAW_BG)
     {
-        xclear(
-            0, (y == 0) ? 0 : winy, borderpx,
-            winy + win.ch + ((winy + win.ch >= borderpx + win.th) ? win.h : 0)
-        );
-    }
-    if (winx + width >= borderpx + win.tw)
-    {
-        xclear(
-            winx + width, (y == 0) ? 0 : winy, win.w,
-            ((winy + win.ch >= borderpx + win.th) ? win.h : (winy + win.ch))
-        );
-    }
-    if (y == 0)
-    {
-        xclear(winx, 0, winx + width, borderpx);
-    }
-    if (winy + win.ch >= borderpx + win.th)
-    {
-        xclear(winx, winy + win.ch, winx + width, win.h);
-    }
+        /* Intelligent cleaning up of the borders. */
+        if (x == 0)
+        {
+            xclear(
+                0, (y == 0) ? 0 : winy, win.hborderpx,
+                winy + win.ch + ((winy + win.ch >= win.hborderpx + win.th) ? win.h : 0)
+            );
+        }
+        if (winx + width >= win.hborderpx + win.tw)
+        {
+            xclear(
+                winx + width, (y == 0) ? 0 : winy, win.w,
+                ((winy + win.ch >= win.hborderpx + win.th) ? win.h : (winy + win.ch))
+            );
+        }
+        if (y == 0)
+        {
+            xclear(winx, 0, winx + width, win.hborderpx);
+        }
+        if (winy + win.ch >= win.vborderpx + win.th)
+        {
+            xclear(winx, winy + win.ch, winx + width, win.h);
+        }
 
-    /* Clean up the region we want to draw to. */
-    XftDrawRect(xw.draw, bg, winx, winy, width, win.ch);
-
-    /* Set the clip region because Xft is sometimes dirty. */
-    r.x = 0;
-    r.y = 0;
-    r.height = win.ch;
-    r.width = width;
-    XftDrawSetClipRectangles(xw.draw, winx, winy, &r, 1);
-
-    /* Render the glyphs. */
-    XftDrawGlyphFontSpec(xw.draw, fg, specs, len);
-
-    /* Render underline and strikethrough. */
-    if (base.mode & ATTR_UNDERLINE)
-    {
-        XftDrawRect(xw.draw, fg, winx, winy + dc.font.ascent * chscale + 1, width, 1);
+        /* Clean up the region we want to draw to. */
+        XftDrawRect(xw.draw, bg, winx, winy, width, win.ch);
     }
 
-    if (base.mode & ATTR_STRUCK)
+    if (dmode & DRAW_FG)
     {
-        XftDrawRect(xw.draw, fg, winx, winy + 2 * dc.font.ascent * chscale / 3, width, 1);
-    }
+        if (base.mode & ATTR_BOXDRAW)
+        {
+            drawboxes(winx, winy, width / len, win.ch, fg, bg, specs, len);
+        }
+        else
+        {
+            /* Render the glyphs. */
+            XftDrawGlyphFontSpec(xw.draw, fg, specs, len);
+        }
+        /* Render underline and strikethrough. */
+        if (base.mode & ATTR_UNDERLINE)
+        {
+            XftDrawRect(xw.draw, fg, winx, winy + dc.font.ascent * chscale + 1, width, 1);
+        }
 
-    /* Reset clip to none. */
-    XftDrawSetClip(xw.draw, 0);
+        if (base.mode & ATTR_STRUCK)
+        {
+            XftDrawRect(xw.draw, fg, winx, winy + 2 * dc.font.ascent * chscale / 3, width, 1);
+        }
+    }
 }
 
 void xdrawglyph(
@@ -1956,7 +2078,7 @@ void xdrawglyph(
     XftGlyphFontSpec spec;
 
     numspecs = xmakeglyphfontspecs(&spec, &g, 1, x, y);
-    xdrawglyphfontspecs(&spec, g, numspecs, x, y);
+    xdrawglyphfontspecs(&spec, g, numspecs, x, y, DRAW_BG | DRAW_FG);
 }
 
 void xdrawcursor(
@@ -1980,7 +2102,7 @@ void xdrawcursor(
     /*
      * Select the right color for the right mode.
      */
-    g.mode &= ATTR_BOLD | ATTR_ITALIC | ATTR_UNDERLINE | ATTR_STRUCK | ATTR_WIDE;
+    g.mode &= ATTR_BOLD | ATTR_ITALIC | ATTR_UNDERLINE | ATTR_STRUCK | ATTR_WIDE | ATTR_BOXDRAW;
 
     if (IS_SET(MODE_REVERSE))
     {
@@ -2028,14 +2150,14 @@ void xdrawcursor(
             case 3: /* Blinking Underline */
             case 4: /* Steady Underline */
                 XftDrawRect(
-                    xw.draw, &drawcol, borderpx + cx * win.cw,
-                    borderpx + (cy + 1) * win.ch - cursorthickness, win.cw, cursorthickness
+                    xw.draw, &drawcol, win.hborderpx + cx * win.cw,
+                    win.vborderpx + (cy + 1) * win.ch - cursorthickness, win.cw, cursorthickness
                 );
                 break;
             case 5: /* Blinking bar */
             case 6: /* Steady bar */
                 XftDrawRect(
-                    xw.draw, &drawcol, borderpx + cx * win.cw, borderpx + cy * win.ch,
+                    xw.draw, &drawcol, win.hborderpx + cx * win.cw, win.vborderpx + cy * win.ch,
                     cursorthickness, win.ch
                 );
                 break;
@@ -2044,17 +2166,20 @@ void xdrawcursor(
     else
     {
         XftDrawRect(
-            xw.draw, &drawcol, borderpx + cx * win.cw, borderpx + cy * win.ch, win.cw - 1, 1
+            xw.draw, &drawcol, win.hborderpx + cx * win.cw, win.vborderpx + cy * win.ch, win.cw - 1,
+            1
         );
         XftDrawRect(
-            xw.draw, &drawcol, borderpx + cx * win.cw, borderpx + cy * win.ch, 1, win.ch - 1
-        );
-        XftDrawRect(
-            xw.draw, &drawcol, borderpx + (cx + 1) * win.cw - 1, borderpx + cy * win.ch, 1,
+            xw.draw, &drawcol, win.hborderpx + cx * win.cw, win.vborderpx + cy * win.ch, 1,
             win.ch - 1
         );
         XftDrawRect(
-            xw.draw, &drawcol, borderpx + cx * win.cw, borderpx + (cy + 1) * win.ch - 1, win.cw, 1
+            xw.draw, &drawcol, win.hborderpx + (cx + 1) * win.cw - 1, win.vborderpx + cy * win.ch,
+            1, win.ch - 1
+        );
+        XftDrawRect(
+            xw.draw, &drawcol, win.hborderpx + cx * win.cw, win.vborderpx + (cy + 1) * win.ch - 1,
+            win.cw, 1
         );
     }
 }
@@ -2160,10 +2285,12 @@ void xdrawline(
     Line line, int x1, int y1, int x2
 )
 {
-    int i, x, ox, numspecs;
+    int i, x, ox, numspecs, numspecs_cached;
     Glyph base, new;
-    XftGlyphFontSpec *specs = xw.specbuf;
 
+    /*
+
+    XftGlyphFontSpec *specs = xw.specbuf;
     numspecs = xmakeglyphfontspecs(specs, &line[x1], x2 - x1, x1, y1);
     i = ox = 0;
     for (x = x1; x < x2 && i < numspecs; x++)
@@ -2188,13 +2315,55 @@ void xdrawline(
         {
             ox = x;
             base = new;
+     */
+    XftGlyphFontSpec *specs;
+
+    numspecs_cached = xmakeglyphfontspecs(xw.specbuf, &line[x1], x2 - x1, x1, y1);
+
+    /* Draw line in 2 passes: background and foreground. This way wide glyphs
+       won't get truncated (#223) */
+    for (int dmode = DRAW_BG; dmode <= DRAW_FG; dmode <<= 1)
+    {
+        specs = xw.specbuf;
+        numspecs = numspecs_cached;
+        i = ox = 0;
+        for (x = x1; x < x2 && i < numspecs; x++)
+        {
+            new = line[x];
+            if (new.mode == ATTR_WDUMMY)
+            {
+                continue;
+            }
+            if (selected(x, y1))
+            {
+                new.mode ^= ATTR_REVERSE;
+            }
+            if (i > 0 && ATTRCMP(base, new))
+            {
+                xdrawglyphfontspecs(specs, base, i, ox, y1, dmode);
+                specs += i;
+                numspecs -= i;
+                i = 0;
+            }
+            if (i == 0)
+            {
+                ox = x;
+                base = new;
+            }
+            i++;
         }
-        i++;
+        /* i++; */
+        if (i > 0)
+        {
+            xdrawglyphfontspecs(specs, base, i, ox, y1, dmode);
+        }
     }
+    /*
     if (i > 0)
     {
         xdrawglyphfontspecs(specs, base, i, ox, y1);
     }
+    */
 }
 
 void xfinishdraw(

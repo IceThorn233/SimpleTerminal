@@ -6,12 +6,12 @@
  * font: see http://freedesktop.org/software/fontconfig/fontconfig-user.html
  */
 static char *font[] = {
+    "Iosevka:size=12",
     "Fantasque Sans Mono:size=12",
     "Symbols Nerd Font:size=12",
     "FantasqueSansM Nerd Font Mono:size=12",
     "CEF Fonts CJK Mono:size=12",
     "LXGW WenKai Mono:size=12",
-    "Iosevka:size=12",
     "Noto Color Emoji:size=12",
     "Noto Sans Mono CJK SC:size=12",
 };
@@ -101,7 +101,7 @@ char *termname = "st-256color";
  *
  *	stty tabs
  */
-unsigned int tabspaces = 8; /* must be > 0 */
+unsigned int tabspaces = 4; /* must be > 0 */
 
 /* bg opacity */
 float alpha = 0.8;
@@ -183,6 +183,17 @@ static unsigned int defaultattr = 11;
 static uint forcemousemod = ShiftMask;
 
 /*
+ * 1: render most of the lines/blocks characters without using the font for
+ *    perfect alignment between cells (U2500 - U259F except dashes/diagonals).
+ *    Bold affects lines thickness if boxdraw_bold is not 0. Italic is ignored.
+ * 0: disable (render all U25XX glyphs normally from the font).
+ */
+const int boxdraw = 0;
+const int boxdraw_bold = 0;
+
+/* braille (U28XX):  1: render as adjacent "pixels",  0: use font */
+const int boxdraw_braille = 0;
+/*
  * Internal mouse shortcuts.
  * Beware that overloading Button1 will disable the selection.
  */
@@ -231,25 +242,27 @@ static const char *openEditor[] = {
 
 static Shortcut shortcuts[] = {
     /* mask                 keysym          function        argument */
-    {XK_ANY_MOD,  XK_Break,     sendbreak,     {.i = 0}         },
-    {ControlMask, XK_Print,     toggleprinter, {.i = 0}         },
-    {ShiftMask,   XK_Print,     printscreen,   {.i = 0}         },
-    {XK_ANY_MOD,  XK_Print,     printsel,      {.i = 0}         },
-    {TERMMOD,     XK_Prior,     zoom,          {.f = +1}        },
-    {TERMMOD,     XK_Next,      zoom,          {.f = -1}        },
-    {TERMMOD,     XK_Home,      zoomreset,     {.f = 0}         },
-    {TERMMOD,     XK_C,         clipcopy,      {.i = 0}         },
-    {TERMMOD,     XK_V,         clippaste,     {.i = 0}         },
-    {TERMMOD,     XK_Y,         selpaste,      {.i = 0}         },
-    {ShiftMask,   XK_Insert,    selpaste,      {.i = 0}         },
-    {TERMMOD,     XK_Num_Lock,  numlock,       {.i = 0}         },
-    {ShiftMask,   XK_Page_Up,   kscrollup,     {.i = -1}        },
-    {ShiftMask,   XK_Page_Down, kscrolldown,   {.i = -1}        },
-    {TERMMOD,     XK_K,         kscrollup,     {.i = 1}         },
-    {TERMMOD,     XK_J,         kscrolldown,   {.i = 1}         },
-    {TERMMOD,     XK_U,         ExternalPipe,  {.v = copyUrl}   },
-    {TERMMOD,     XK_O,         ExternalPipe,  {.v = openUrl}   },
-    {TERMMOD,     XK_P,         ExternalPipe,  {.v = openEditor}},
+    {XK_ANY_MOD,  XK_Break,       sendbreak,     {.i = 0}         },
+    {ControlMask, XK_Print,       toggleprinter, {.i = 0}         },
+    {ShiftMask,   XK_Print,       printscreen,   {.i = 0}         },
+    {XK_ANY_MOD,  XK_Print,       printsel,      {.i = 0}         },
+    {TERMMOD,     XK_KP_Subtract, zoom,          {.f = -1}        },
+    {TERMMOD,     XK_minus,       zoom,          {.f = -1}        },
+    {TERMMOD,     XK_underscore,  zoom,          {.f = -1}        },
+    {TERMMOD,     XK_KP_Equal,    zoom,          {.f = +1}        },
+    {TERMMOD,     XK_plus,        zoom,          {.f = +1}        },
+    {TERMMOD,     XK_Home,        zoomreset,     {.f = 0}         },
+    {TERMMOD,     XK_C,           clipcopy,      {.i = 0}         },
+    {TERMMOD,     XK_V,           clippaste,     {.i = 0}         },
+    {ShiftMask,   XK_Insert,      clippaste,     {.i = 0}         },
+    {TERMMOD,     XK_Num_Lock,    numlock,       {.i = 0}         },
+    {TERMMOD,     XK_U,           ExternalPipe,  {.v = copyUrl}   },
+    {TERMMOD,     XK_O,           ExternalPipe,  {.v = openUrl}   },
+    {TERMMOD,     XK_P,           ExternalPipe,  {.v = openEditor}},
+    {ShiftMask,   XK_Page_Up,     kscrollup,     {.i = -1}        },
+    {ShiftMask,   XK_Page_Down,   kscrolldown,   {.i = -1}        },
+    {TERMMOD,     XK_K,           kscrollup,     {.i = 1}         },
+    {TERMMOD,     XK_J,           kscrolldown,   {.i = 1}         },
 };
 
 /*
