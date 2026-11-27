@@ -5,13 +5,15 @@
  *
  * font: see http://freedesktop.org/software/fontconfig/fontconfig-user.html
  */
-static char *font = "Fantasque Sans Mono:size=12";
-static char *font2[] = {
+static char *font[] = {
+    /* 主要字体 */
+    "Fantasque Sans Mono:size=12",
+    /* 后备字体 */
     "Symbols Nerd Font:size=12",
+    "Iosevka:size=12",
     "FantasqueSansM Nerd Font Mono:size=12",
     "CEF Fonts CJK Mono:size=12",
     "LXGW WenKai Mono:size=12",
-    "Iosevka:size=12",
     "Noto Color Emoji:size=12",
     "Noto Sans Mono CJK SC:size=12",
 };
@@ -22,8 +24,8 @@ static int borderpx = 2;
  * doesn't perfectly match the size of the window. The values are percentages.
  * 50 means center, 0 means flush left/top, 100 means flush right/bottom.
  */
-static int anysize_halign = 20;
-static int anysize_valign = 20;
+static int anysize_halign = 50;
+static int anysize_valign = 50;
 
 /*
  * What program is execed by st depends of these precedence rules:
@@ -52,7 +54,7 @@ static float chscale = 1.0;
  *
  * More advanced example: L" `'\"()[]{}"
  */
-wchar_t *worddelimiters = L" `'\"()[]{}";
+wchar_t *worddelimiters = L" ";
 
 /* selection timeouts (in milliseconds) */
 static unsigned int doubleclicktimeout = 300;
@@ -73,17 +75,7 @@ int allowwindowops = 0;
  */
 static double minlatency = 2;
 static double maxlatency = 33;
-/*
- * 1: render most of the lines/blocks characters without using the font for
- *    perfect alignment between cells (U2500 - U259F except dashes/diagonals).
- *    Bold affects lines thickness if boxdraw_bold is not 0. Italic is ignored.
- * 0: disable (render all U25XX glyphs normally from the font).
- */
-const int boxdraw = 0;
-const int boxdraw_bold = 0;
 
-/* braille (U28XX):  1: render as adjacent "pixels",  0: use font */
-const int boxdraw_braille = 0;
 /*
  * blinking timeout (set to 0 to disable blinking) for the terminal blinking
  * attribute.
@@ -102,7 +94,6 @@ static unsigned int cursorthickness = 2;
 static int bellvolume = 0;
 
 /* default TERM value */
-// char *termname = "st-256color";
 char *termname = "xterm-kitty";
 
 /*
@@ -123,7 +114,7 @@ char *termname = "xterm-kitty";
 unsigned int tabspaces = 4; /* must be > 0 */
 
 /* bg opacity */
-float alpha = 0.75, alphaUnfocused = 0.75;
+float alpha = 0.8;
 
 /* Terminal colors (16 first used in escape sequence) */
 static const char *colorname[] = {
@@ -154,16 +145,13 @@ static const char *colorname[] = {
 };
 
 /*
+ * Default colors (colorname index)
  * foreground, background, cursor, reverse cursor
  */
 unsigned int defaultfg = 256;
 unsigned int defaultbg = 257;
-// unsigned int defaultfg = 7;
-// unsigned int defaultbg = 0;
 unsigned int defaultcs = 258;
 static unsigned int defaultrcs = 258;
-// unsigned int bg = 0, bgUnfocused = 16;
-unsigned int bg = 257, bgUnfocused = 257;
 
 /*
  * Default shape of cursor
@@ -178,8 +166,8 @@ static unsigned int cursorshape = 2;
  * Default columns and rows numbers
  */
 
-static unsigned int cols = 169;
-static unsigned int rows = 40;
+static unsigned int cols = 80;
+static unsigned int rows = 24;
 
 /*
  * Default colour and shape of the mouse cursor
@@ -223,6 +211,30 @@ unsigned graphics_animation_min_delay = 20;
  */
 static uint forcemousemod = ShiftMask;
 
+/*
+ * 1: render most of the lines/blocks characters without using the font for
+ *    perfect alignment between cells (U2500 - U259F except dashes/diagonals).
+ *    Bold affects lines thickness if boxdraw_bold is not 0. Italic is ignored.
+ * 0: disable (render all U25XX glyphs normally from the font).
+ */
+const int boxdraw = 0;
+const int boxdraw_bold = 0;
+
+/* braille (U28XX):  1: render as adjacent "pixels",  0: use font */
+const int boxdraw_braille = 0;
+/*
+ * Internal mouse shortcuts.
+ * Beware that overloading Button1 will disable the selection.
+ */
+static MouseShortcut mshortcuts[] = {
+    /* mask                 button   function        argument       release */
+    {XK_ANY_MOD, Button2, clippaste, {.i = 0}, 1},
+    {ShiftMask, Button4, ttysend, {.s = "\033[5;2~"}},
+    {XK_ANY_MOD, Button4, kscrollup, {.i = 2}},
+    {XK_ANY_MOD, Button5, kscrolldown, {.i = 2}},
+    {ShiftMask, Button5, ttysend, {.s = "\033[6;2~"}},
+};
+
 static const char *copyUrl[] = {
     "/bin/bash", "-c",
     "sed 's/.*│//g'"
@@ -247,33 +259,14 @@ static const char *openUrl[] = {
     "externalpipe", NULL};
 static const char *openEditor[] = {
     "/bin/bash", "-c",
-    "Tmpfile=\"$(mktemp /tmp/st-edit.XXXXXX)\"\n"
-    "trap 'rm \"$Tmpfile\"' 0 1 15\n"
-    "cat > \"$Tmpfile\"\n"
-    "st -t \"TerminalOutput\"  -e \"${EDITOR}\" \"$Tmpfile\"",
+    "Tmpfile=\"$(mktemp /tmp/st-edit.XXXXXX.StScreen)\"\n"
+    "trap 'rm \"${Tmpfile}\"' 0 1 15\n"
+    "cat > \"${Tmpfile}\"\n"
+    "st -t \"SimpleTerminalOutput\"  -e \"${EDITOR}\" \"$Tmpfile\"",
     "externalpipe", NULL};
 
 /* Internal keyboard shortcuts. */
-#define MODKEY Mod1Mask
 #define TERMMOD (ControlMask | ShiftMask)
-/*
- * Internal mouse shortcuts.
- * Beware that overloading Button1 will disable the selection.
- */
-static MouseShortcut mshortcuts[] = {
-    /* mask                 button   function        argument       release */
-    // {TERMMOD, Button3, previewimage, {.s = "feh"}},
-    // {TERMMOD, Button2, showimageinfo, {}, 1},
-    {XK_ANY_MOD, Button2, selpaste, {.i = 0}, 1},
-    // {ShiftMask, Button4, ttysend, {.s = "\033[5;2~"}},
-    // {XK_ANY_MOD, Button4, ttysend, {.s = "\031"}},
-    {XK_ANY_MOD, Button4, kscrollup, {.i = 1}},
-    {XK_ANY_MOD, Button5, kscrolldown, {.i = 1}},
-    // {ShiftMask, Button4, ttysend, {.s = "\033[5;2~"}},
-    // {XK_ANY_MOD, Button4, ttysend, {.s = "\031"}},
-    // {ShiftMask, Button5, ttysend, {.s = "\033[6;2~"}},
-    // {XK_ANY_MOD, Button5, ttysend, {.s = "\005"}},
-};
 
 static Shortcut shortcuts[] = {
     /* mask                 keysym          function        argument */
@@ -291,15 +284,13 @@ static Shortcut shortcuts[] = {
     {TERMMOD,     XK_V,           clippaste,     {.i = 0}         },
     {ShiftMask,   XK_Insert,      clippaste,     {.i = 0}         },
     {TERMMOD,     XK_Num_Lock,    numlock,       {.i = 0}         },
+    {TERMMOD,     XK_U,           ExternalPipe,  {.v = copyUrl}   },
+    {TERMMOD,     XK_O,           ExternalPipe,  {.v = openUrl}   },
+    {TERMMOD,     XK_P,           ExternalPipe,  {.v = openEditor}},
     {ShiftMask,   XK_Page_Up,     kscrollup,     {.i = -1}        },
     {ShiftMask,   XK_Page_Down,   kscrolldown,   {.i = -1}        },
     {TERMMOD,     XK_K,           kscrollup,     {.i = 1}         },
     {TERMMOD,     XK_J,           kscrolldown,   {.i = 1}         },
-    {TERMMOD,     XK_U,           externalpipe,  {.v = copyUrl}   },
-    {TERMMOD,     XK_O,           externalpipe,  {.v = openUrl}   },
-    {TERMMOD,     XK_P,           externalpipe,  {.v = openEditor}},
-    // {TERMMOD,     XK_F7,          unloadimages,  {.i = 0}      },
-    // {TERMMOD,     XK_F8,          toggleimages,  {.i = 0}      },
 };
 
 /*
@@ -355,7 +346,6 @@ static uint ignoremod = Mod2Mask | XK_SWITCH_MOD;
  * This is the huge key array which defines all compatibility to the Linux
  * world. Please decide about changes wisely.
  */
-
 static Key key[] = {
     /* keysym           mask            string      appkey appcursor */
     {XK_KP_Home,      ShiftMask,                          "\033[2J",     0,  -1},

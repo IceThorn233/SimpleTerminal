@@ -6,9 +6,11 @@
  * font: see http://freedesktop.org/software/fontconfig/fontconfig-user.html
  */
 static char *font[] = {
-    "Iosevka:size=12",
+    /* 主要字体 */
     "Fantasque Sans Mono:size=12",
+    /* 后备字体 */
     "Symbols Nerd Font:size=12",
+    "Iosevka:size=12",
     "FantasqueSansM Nerd Font Mono:size=12",
     "CEF Fonts CJK Mono:size=12",
     "LXGW WenKai Mono:size=12",
@@ -17,6 +19,13 @@ static char *font[] = {
 };
 
 static int borderpx = 2;
+
+/* How to align the content in the window when the size of the terminal
+ * doesn't perfectly match the size of the window. The values are percentages.
+ * 50 means center, 0 means flush left/top, 100 means flush right/bottom.
+ */
+static int anysize_halign = 50;
+static int anysize_valign = 50;
 
 /*
  * What program is execed by st depends of these precedence rules:
@@ -33,7 +42,8 @@ char *scroll = NULL;
 char *stty_args = "stty raw pass8 nl -echo -iexten -cstopb 38400";
 
 /* identification sequence returned in DA and DECID */
-char *vtiden = "\033[?6c";
+/* By default, use the same one as kitty. */
+char *vtiden = "\033[?62c";
 
 /* Kerning / character bounding-box multipliers */
 static float cwscale = 1.0;
@@ -84,7 +94,7 @@ static unsigned int cursorthickness = 2;
 static int bellvolume = 0;
 
 /* default TERM value */
-char *termname = "st-256color";
+char *termname = "xterm-kitty";
 
 /*
  * spaces per tab
@@ -109,42 +119,39 @@ float alpha = 0.8;
 /* Terminal colors (16 first used in escape sequence) */
 static const char *colorname[] = {
     /* 8 normal colors */
-    "black",
-    "red3",
-    "green3",
-    "yellow3",
-    "blue2",
-    "magenta3",
-    "cyan3",
-    "gray90",
+    "#5C5F77",
+    "#D20F39",
+    "#40A02B",
+    "#DF8E1D",
+    "#1E66F5",
+    "#EA76CB",
+    "#179299",
+    "#ACB0BE",
 
     /* 8 bright colors */
-    "gray50",
-    "red",
-    "green",
-    "yellow",
-    "#5c5cff",
-    "magenta",
-    "cyan",
-    "white",
+    "#6C6F85",
+    "#D20F39",
+    "#40A02B",
+    "#DF8E1D",
+    "#1E66F5",
+    "#EA76CB",
+    "#179299",
+    "#BCC0CC",
 
-    [255] = 0,
-
-    /* more colors can be added after 255 to use with DefaultXX */
-    "#cccccc",
-    "#555555",
-    "gray90", /* default foreground colour */
-    "black",  /* default background colour */
+    [256] = "#4C4F69", /* default foreground colour */
+    // [257] = "#EFF1F5", /* default background colour */
+    [257] = "#B5BAC0", /* default background colour */
+    [258] = "#DC8A78", /*575268*/
 };
 
 /*
  * Default colors (colorname index)
  * foreground, background, cursor, reverse cursor
  */
-unsigned int defaultfg = 258;
-unsigned int defaultbg = 259;
-unsigned int defaultcs = 256;
-static unsigned int defaultrcs = 257;
+unsigned int defaultfg = 256;
+unsigned int defaultbg = 257;
+unsigned int defaultcs = 258;
+static unsigned int defaultrcs = 258;
 
 /*
  * Default shape of cursor
@@ -176,6 +183,28 @@ static unsigned int mousebg = 0;
 static unsigned int defaultattr = 11;
 
 /*
+ * Graphics configuration
+ */
+
+/// The template for the cache directory.
+const char graphics_cache_dir_template[] = "/tmp/st-images-XXXXXX";
+/// The max size of a single image file, in bytes.
+unsigned graphics_max_single_image_file_size = 20 * 1024 * 1024;
+/// The max size of the cache, in bytes.
+unsigned graphics_total_file_cache_size = 300 * 1024 * 1024;
+/// The max ram size of an image or placement, in bytes.
+unsigned graphics_max_single_image_ram_size = 100 * 1024 * 1024;
+/// The max total size of all images loaded into RAM.
+unsigned graphics_max_total_ram_size = 300 * 1024 * 1024;
+/// The max total number of image placements and images.
+unsigned graphics_max_total_placements = 4096;
+/// The ratio by which limits can be exceeded. This is to reduce the frequency
+/// of image removal.
+double graphics_excess_tolerance_ratio = 0.05;
+/// The minimum delay between redraws caused by animations, in milliseconds.
+unsigned graphics_animation_min_delay = 20;
+
+/*
  * Force mouse select/shortcuts while mask is active (when MODE_MOUSE is set).
  * Note that if you want to use ShiftMask with selmasks, set this to an other
  * modifier, set to 0 to not use it.
@@ -199,11 +228,11 @@ const int boxdraw_braille = 0;
  */
 static MouseShortcut mshortcuts[] = {
     /* mask                 button   function        argument       release */
-    {XK_ANY_MOD, Button2, selpaste, {.i = 0}, 1},
+    {XK_ANY_MOD, Button2, clippaste, {.i = 0}, 1},
     {ShiftMask, Button4, ttysend, {.s = "\033[5;2~"}},
-    {XK_ANY_MOD, Button4, ttysend, {.s = "\031"}},
+    {XK_ANY_MOD, Button4, kscrollup, {.i = 2}},
+    {XK_ANY_MOD, Button5, kscrolldown, {.i = 2}},
     {ShiftMask, Button5, ttysend, {.s = "\033[6;2~"}},
-    {XK_ANY_MOD, Button5, ttysend, {.s = "\005"}},
 };
 
 static const char *copyUrl[] = {
@@ -230,14 +259,13 @@ static const char *openUrl[] = {
     "externalpipe", NULL};
 static const char *openEditor[] = {
     "/bin/bash", "-c",
-    "Tmpfile=\"$(mktemp /tmp/st-edit.XXXXXX)\"\n"
-    "trap 'rm \"$Tmpfile\"' 0 1 15\n"
-    "cat > \"$Tmpfile\"\n"
-    "st -t \"TerminalOutput\"  -e \"${EDITOR}\" \"$Tmpfile\"",
+    "Tmpfile=\"$(mktemp /tmp/st-edit.XXXXXX.StScreen)\"\n"
+    "trap 'rm \"${Tmpfile}\"' 0 1 15\n"
+    "cat > \"${Tmpfile}\"\n"
+    "st -t \"SimpleTerminalOutput\"  -e \"${EDITOR}\" \"$Tmpfile\"",
     "externalpipe", NULL};
 
 /* Internal keyboard shortcuts. */
-#define MODKEY Mod1Mask
 #define TERMMOD (ControlMask | ShiftMask)
 
 static Shortcut shortcuts[] = {

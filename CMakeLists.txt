@@ -21,19 +21,29 @@ else()
     pkg_check_modules(Harfbuzz REQUIRED IMPORTED_TARGET harfbuzz)
 endif()
 
-target_sources(st PRIVATE st.c x.c boxdraw.c)
+target_sources(
+    st PRIVATE st.c x.c boxdraw.c rowcolumn_diacritics_helpers.c graphics.c)
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.1)
     target_sources(
         st
         PRIVATE
         FILE_SET HEADERS
-            FILES st.h win.h arg.h boxdraw_data.h)
+            FILES
+                st.h
+                win.h
+                arg.h
+                boxdraw_data.h
+                graphics.h
+                khash.h
+                config.h
+                kvec.h)
 endif()
 target_link_libraries(
     st
     PRIVATE
         X11::X11
         X11::Xft
+        X11::Xrender
         PkgConfig::Fontconfig
         PkgConfig::Freetype2
         PkgConfig::Harfbuzz
@@ -48,7 +58,7 @@ target_compile_definitions(
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config.h")
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -E copy
-                "${CMAKE_CURRENT_SOURCE_DIR}/config.def.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/Configuration.Definition.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/config.h")
 endif()
 
