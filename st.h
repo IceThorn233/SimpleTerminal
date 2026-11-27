@@ -19,6 +19,7 @@
 
 #define TRUECOLOR(r,g,b)	(1 << 24 | (r) << 16 | (g) << 8 | (b))
 #define IS_TRUECOL(x)		(1 << 24 & (x))
+#define HISTSIZE            2000
 
 enum glyph_attribute {
 	ATTR_NULL       = 0,
@@ -105,6 +106,7 @@ void selextend(int, int, int, int);
 int selected(int, int);
 char *getsel(void);
 
+void ExternalPipe(const Arg *);
 size_t utf8encode(Rune, char *);
 
 void *xmalloc(size_t);

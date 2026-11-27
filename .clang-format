@@ -50,7 +50,7 @@ BinPackArguments: true
 BinPackLongBracedList: true
 
 BitFieldColonSpacing: None
-BreakBeforeBraces: Custom
+# BreakBeforeBraces: Custom
 InsertBraces: true
 
 BreakAfterAttributes: Always
