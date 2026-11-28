@@ -22,7 +22,8 @@ else()
 endif()
 
 target_sources(
-    st PRIVATE st.c x.c boxdraw.c rowcolumn_diacritics_helpers.c graphics.c)
+    st
+    PRIVATE st.c x.c boxdraw.c rowcolumn_diacritics_helpers.c graphics.c hb.c)
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.1)
     target_sources(
         st
@@ -30,6 +31,7 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.1)
         FILE_SET HEADERS
             FILES
                 st.h
+                lhb.h
                 win.h
                 arg.h
                 boxdraw_data.h

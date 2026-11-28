@@ -1,4 +1,7 @@
 build/
 .cache/
+.clice/
 
 config.h
+*.rej
+*.orig
