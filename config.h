@@ -1,4 +1,20 @@
 /* See LICENSE file for copyright and license details. */
+/* New
+ *
+ * Copyright 2026 IceThorn IceThorn233 zhengyi0119
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 /*
  * appearance
@@ -189,13 +205,13 @@ static unsigned int defaultattr = 11;
 /// The template for the cache directory.
 const char graphics_cache_dir_template[] = "/tmp/st-images-XXXXXX";
 /// The max size of a single image file, in bytes.
-unsigned graphics_max_single_image_file_size = 20 * 1024 * 1024;
+unsigned graphics_max_single_image_file_size = 128 * 1024 * 1024;
 /// The max size of the cache, in bytes.
-unsigned graphics_total_file_cache_size = 300 * 1024 * 1024;
+unsigned graphics_total_file_cache_size = 512 * 1024 * 1024;
 /// The max ram size of an image or placement, in bytes.
-unsigned graphics_max_single_image_ram_size = 100 * 1024 * 1024;
+unsigned graphics_max_single_image_ram_size = 128 * 1024 * 1024;
 /// The max total size of all images loaded into RAM.
-unsigned graphics_max_total_ram_size = 300 * 1024 * 1024;
+unsigned graphics_max_total_ram_size = 512 * 1024 * 1024;
 /// The max total number of image placements and images.
 unsigned graphics_max_total_placements = 4096;
 /// The ratio by which limits can be exceeded. This is to reduce the frequency
@@ -228,69 +244,74 @@ const int boxdraw_braille = 0;
  */
 static MouseShortcut mshortcuts[] = {
     /* mask                 button   function        argument       release */
-    {XK_ANY_MOD, Button2, clippaste, {.i = 0}, 1},
-    {ShiftMask, Button4, ttysend, {.s = "\033[5;2~"}},
-    {XK_ANY_MOD, Button4, kscrollup, {.i = 2}},
+    // {XK_ANY_MOD, Button2, clippaste, {.i = 0}, 1},
+    {XK_ANY_MOD, Button4, kscrollup,   {.i = 2}},
     {XK_ANY_MOD, Button5, kscrolldown, {.i = 2}},
-    {ShiftMask, Button5, ttysend, {.s = "\033[6;2~"}},
+    // {ShiftMask, Button4, ttysend, {.s = "\033[5;2~"}},
+    // {ShiftMask, Button5, ttysend, {.s = "\033[6;2~"}},
 };
 
-static const char *copyUrl[] = {
+static const char *rgszCopyUrl[] = {
     "/bin/bash", "-c",
     "sed 's/.*│//g'"
     " | tr '\n' ' '"
-    " | grep -aoE '((http(s)?|ftp(s)?}|file(s)?|git)://)[a-zA-Z0-9./@$&%?$\\#=_~+\\\\-]*' "
-    " | uniq"
+    " | col -bx"
+    " | grep -oE '(http(s)?|ftp(s)?}|file(s)?|git)://[a-zA-Z0-9./@$&%?$\\#=_~+\\\\-]+'"
     " | sort"
+    " | uniq"
     " | rofi -dmenu -i -p 'Follow which url?' -l 10 "
     " | ( [ \"$XDG_SESSION_TYPE\" = wayland ] && wl-copy -n || xsel -b --trim ) "
     " || true",
-    "externalpipe", NULL};
-static const char *openUrl[] = {
+    NULL};
+static const char *rgszOpenUrl[] = {
     "/bin/bash", "-c",
     "sed 's/.*│//g'"
     " | tr '\n' ' '"
-    " | grep -aoE '((http(s)?|ftp(s)?}|file(s)?|git)://|www)[a-zA-Z0-9./@$&%?$\\#=_~+\\\\-]*' "
-    " | uniq"
+    " | col -bx"
+    " | grep -oE '(http(s)?|ftp(s)?}|file(s)?|git)://[a-zA-Z0-9./@$&%?$\\#=_~+\\\\-]+'"
     " | sort"
+    " | uniq"
     " | rofi -dmenu -i -p 'Follow which url?' -l 10"
     " | xargs -r xdg-open"
     " || true",
-    "externalpipe", NULL};
-static const char *openEditor[] = {
+    NULL};
+static const char *rgszOpenEditor[] = {
     "/bin/bash", "-c",
+    "Opener=\"$(printf \"%s\\n%s\\n\""
+    "    \"${EDITOR:-nvim}\" \"${PAGER:-moor}\""
+    "     | rofi -dmenu || exit 0)\"\n"
     "Tmpfile=\"$(mktemp /tmp/st-edit.XXXXXX.StScreen)\"\n"
     "trap 'rm \"${Tmpfile}\"' 0 1 15\n"
-    "cat > \"${Tmpfile}\"\n"
-    "st -t \"SimpleTerminalOutput\"  -e \"${EDITOR}\" \"$Tmpfile\"",
-    "externalpipe", NULL};
+    "cat | col -bx > \"${Tmpfile}\"\n"
+    "st -t \"SimpleTerminalOutput\" -e \"${Opener}\""
+    "    \"${Tmpfile}\"",
+    NULL};
 
 /* Internal keyboard shortcuts. */
-#define TERMMOD (ControlMask | ShiftMask)
 
 static Shortcut shortcuts[] = {
     /* mask                 keysym          function        argument */
-    {XK_ANY_MOD,  XK_Break,       sendbreak,     {.i = 0}         },
-    {ControlMask, XK_Print,       toggleprinter, {.i = 0}         },
-    {ShiftMask,   XK_Print,       printscreen,   {.i = 0}         },
-    {XK_ANY_MOD,  XK_Print,       printsel,      {.i = 0}         },
-    {TERMMOD,     XK_KP_Subtract, zoom,          {.f = -1}        },
-    {TERMMOD,     XK_minus,       zoom,          {.f = -1}        },
-    {TERMMOD,     XK_underscore,  zoom,          {.f = -1}        },
-    {TERMMOD,     XK_KP_Equal,    zoom,          {.f = +1}        },
-    {TERMMOD,     XK_plus,        zoom,          {.f = +1}        },
-    {TERMMOD,     XK_Home,        zoomreset,     {.f = 0}         },
-    {TERMMOD,     XK_C,           clipcopy,      {.i = 0}         },
-    {TERMMOD,     XK_V,           clippaste,     {.i = 0}         },
-    {ShiftMask,   XK_Insert,      clippaste,     {.i = 0}         },
-    {TERMMOD,     XK_Num_Lock,    numlock,       {.i = 0}         },
-    {TERMMOD,     XK_U,           ExternalPipe,  {.v = copyUrl}   },
-    {TERMMOD,     XK_O,           ExternalPipe,  {.v = openUrl}   },
-    {TERMMOD,     XK_P,           ExternalPipe,  {.v = openEditor}},
-    {ShiftMask,   XK_Page_Up,     kscrollup,     {.i = -1}        },
-    {ShiftMask,   XK_Page_Down,   kscrolldown,   {.i = -1}        },
-    {TERMMOD,     XK_K,           kscrollup,     {.i = 1}         },
-    {TERMMOD,     XK_J,           kscrolldown,   {.i = 1}         },
+    {XK_ANY_MOD,                XK_Break,       sendbreak,     {.i = 0}             },
+    {ControlMask,               XK_Print,       toggleprinter, {.i = 0}             },
+    {ShiftMask,                 XK_Print,       printscreen,   {.i = 0}             },
+    {XK_ANY_MOD,                XK_Print,       printsel,      {.i = 0}             },
+    {(ControlMask | ShiftMask), XK_KP_Subtract, zoom,          {.f = -1}            },
+    {(ControlMask | ShiftMask), XK_minus,       zoom,          {.f = -1}            },
+    {(ControlMask | ShiftMask), XK_underscore,  zoom,          {.f = -1}            },
+    {(ControlMask | ShiftMask), XK_KP_Equal,    zoom,          {.f = +1}            },
+    {(ControlMask | ShiftMask), XK_plus,        zoom,          {.f = +1}            },
+    {(ControlMask | ShiftMask), XK_Home,        zoomreset,     {.f = 0}             },
+    {(ControlMask | ShiftMask), XK_C,           clipcopy,      {.i = 0}             },
+    {(ControlMask | ShiftMask), XK_V,           clippaste,     {.i = 0}             },
+    {ShiftMask,                 XK_Insert,      clippaste,     {.i = 0}             },
+    {(ControlMask | ShiftMask), XK_Num_Lock,    numlock,       {.i = 0}             },
+    {(ControlMask | ShiftMask), XK_U,           ExternalPipe,  {.v = rgszCopyUrl}   },
+    {(ControlMask | ShiftMask), XK_O,           ExternalPipe,  {.v = rgszOpenUrl}   },
+    {(ControlMask | ShiftMask), XK_P,           ExternalPipe,  {.v = rgszOpenEditor}},
+    {ShiftMask,                 XK_Page_Up,     kscrollup,     {.i = -1}            },
+    {ShiftMask,                 XK_Page_Down,   kscrolldown,   {.i = -1}            },
+    {(ControlMask | ShiftMask), XK_K,           kscrollup,     {.i = 1}             },
+    {(ControlMask | ShiftMask), XK_J,           kscrolldown,   {.i = 1}             },
 };
 
 /*

@@ -65,6 +65,7 @@ extern char **environ;
 #define TSCREEN term.screen[IS_SET(MODE_ALTSCREEN)]
 #define TLINEOFFSET(y) (((y) + TSCREEN.cur - TSCREEN.off + TSCREEN.size) % TSCREEN.size)
 #define TLINE(y) (TSCREEN.buffer[TLINEOFFSET(y)])
+
 enum term_mode
 {
     MODE_WRAP = 1 << 0,
@@ -508,6 +509,7 @@ int tlinelen(
     int i = term.col;
 
     Line line = TLINE(y);
+
     if (line[i - 1].mode & ATTR_WRAP)
     {
         return i;
@@ -1374,6 +1376,7 @@ void tnew(
     {
         term.screen[0].buffer[i] = NULL;
     }
+
     tresize(col, row);
     treset();
 }
@@ -3827,10 +3830,8 @@ void ExternalPipe(
     {
         goto cleanup_0;
     }
-    int histlen =
-        term.screen[0].cur < term.screen[0].size ? term.screen[0].cur : term.screen[0].size;
-
-    for (int n = -histlen; n < term.row; n++)
+    const int iclen = term.row;
+    for (int n = 0; n < iclen; n++)
     {
         Line line = TLINE(n);
         if (line != NULL)

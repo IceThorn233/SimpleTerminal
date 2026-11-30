@@ -414,8 +414,7 @@ void zoom(
 {
     Arg larg;
 
-    larg.f = MAX(usedfontsize + arg->f, 5);
-    larg.f = MIN(usedfontsize + arg->f, 256);
+    larg.f = MAX(MIN(usedfontsize + arg->f, 256), 5);
     zoomabs(&larg);
 }
 
@@ -1887,7 +1886,6 @@ int xmakeglyphfontspecs(
     for (code_idx = 0; code_idx < shaped.count; code_idx++)
     {
         int idx = shaped.glyphs[code_idx].cluster;
-
         if (glyphs[idx].mode & ATTR_WDUMMY)
         {
             continue;
@@ -1897,6 +1895,10 @@ int xmakeglyphfontspecs(
         if (glyphs[idx].mode & ATTR_IMAGE)
         {
             rune = ' ';
+        }
+        else
+        {
+            rune = glyphs[idx].u;
         }
 
         /* Advance the drawing cursor if we've moved to a new cluster */
@@ -1929,7 +1931,6 @@ int xmakeglyphfontspecs(
         else
         {
             /* If it's not found, try to fetch it through the font cache. */
-            rune = glyphs[idx].u;
             for (f = 0; f < frclen; f++)
             {
                 glyphidx = XftCharIndex(xw.dpy, frc[f].font, rune);
@@ -2004,6 +2005,7 @@ int xmakeglyphfontspecs(
             numspecs++;
         }
     }
+
     /* Cleanup and get ready for next segment. */
     hbcleanup(&shaped);
     return numspecs;
@@ -2717,119 +2719,6 @@ void xresetfontsettings(
     }
 }
 
-// void xdrawline(
-//     Line line, int x1, int y1, int x2
-// )
-// {
-//     int i, x, ox, numspecs, numspecs_cached;
-//     Glyph base, new;
-//
-//     /*
-//
-//     XftGlyphFontSpec *specs = xw.specbuf;
-//     numspecs = xmakeglyphfontspecs(specs, &line[x1], x2 - x1, x1, y1);
-//     i = ox = 0;
-//     for (x = x1; x < x2 && i < numspecs; x++)
-//     {
-//         new = line[x];
-//         if (new.mode == ATTR_WDUMMY)
-//         {
-//             continue;
-//         }
-//         if (selected(x, y1))
-//         {
-//             new.mode ^= ATTR_REVERSE;
-//         }
-//         if (i > 0 && ATTRCMP(base, new))
-//         {
-//             xdrawglyphfontspecs(specs, base, i, ox, y1);
-//             specs += i;
-//             numspecs -= i;
-//             i = 0;
-//         }
-//         if (i == 0)
-//         {
-//             ox = x;
-//             base = new;
-//      */
-//
-//     /*
-//     XftGlyphFontSpec *specs = xw.specbuf;
-//     */
-//     XftGlyphFontSpec *specs;
-//     numspecs_cached = xmakeglyphfontspecs(xw.specbuf, &line[x1], x2 - x1, x1, y1);
-//
-//     /* Draw line in 2 passes: background and foreground. This way wide glyphs
-//        won't get truncated (#223) */
-//     for (int dmode = DRAW_BG; dmode <= DRAW_FG; dmode <<= 1)
-//     {
-//         specs = xw.specbuf;
-//         numspecs = numspecs_cached;
-//         i = ox = 0;
-//         /*
-//         for (x = x1; x < x2 && i < numspecs; x++)
-//         {
-//         */
-//         for (x = x1; x < x2; x++)
-//         {
-//             new = line[x];
-//             if (new.mode == ATTR_WDUMMY)
-//             {
-//                 continue;
-//             }
-//             if (selected(x, y1))
-//             {
-//                 new.mode ^= ATTR_REVERSE;
-//             }
-//             if (i > 0 && ATTRCMP(base, new))
-//             {
-//                 xdrawglyphfontspecs(specs, base, i, ox, y1, ox, dmode);
-//                 if (base.mode & ATTR_IMAGE)
-//                 {
-//                     xdrawimages(base, line, ox, y1, x);
-//                 }
-//                 specs += i;
-//                 numspecs -= i;
-//                 i = 0;
-//             }
-//             /*
-//             if ((i > 0) && ATTRCMP(base, new))
-//             {
-//                 numspecs = xmakeglyphfontspecs(specs, &line[ox], x - ox, ox, y1);
-//                 xdrawglyphfontspecs(specs, base, numspecs, ox, y1, x - ox, dmode);
-//             }
-//              */
-//             if (i == 0)
-//             {
-//                 ox = x;
-//                 base = new;
-//             }
-//             i++;
-//         }
-//         /* i++; */
-//         if (i > 0)
-//         {
-//             xdrawglyphfontspecs(specs, base, i, ox, y1,x2 - ox, dmode);
-//         }
-//         /*
-//         if (i > 0)
-//         {
-//             numspecs = xmakeglyphfontspecs(specs, &line[ox], x2 - ox, ox, y1);
-//             xdrawglyphfontspecs(specs, base, numspecs, ox, y1, x2 - ox, dmode);
-//         }
-//         */
-//         if (i > 0 && base.mode & ATTR_IMAGE)
-//         {
-//             xdrawimages(base, line, ox, y1, x);
-//         }
-//     }
-//     /*
-//     if (i > 0)
-//     {
-//         xdrawglyphfontspecs(specs, base, i, ox, y1);
-//     }
-//     */
-// }
 void xdrawline(
     Line line, int x1, int y1, int x2
 )
@@ -2847,9 +2736,6 @@ void xdrawline(
     for (int dmode = DRAW_BG; dmode <= DRAW_FG; dmode <<= 1)
     {
         specs = xw.specbuf;
-        /*
-        numspecs = numspecs_cached;
-        */
         i = ox = 0;
         for (x = x1; x < x2; x++)
         {
@@ -2890,12 +2776,6 @@ void xdrawline(
             xdrawimages(base, line, ox, y1, x);
         }
     }
-    /*
-    if (i > 0)
-    {
-        xdrawglyphfontspecs(specs, base, i, ox, y1);
-    }
-    */
 }
 
 void xfinishdraw(
@@ -3437,7 +3317,6 @@ int main(
             usage();
     }
     ARGEND;
-
 run:
     if (argc > 0) /* eat all remaining arguments */
     {
