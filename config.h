@@ -15,19 +15,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 /*
  * appearance
  *
  * font: see http://freedesktop.org/software/fontconfig/fontconfig-user.html
  */
+
 static char *font[] = {
     /* 主要字体 */
-    "Fantasque Sans Mono:size=12",
+    /* "Fantasque Sans Mono:size=12", */
+    "Monaspace Radon:size=11",
     /* 后备字体 */
+    /* "Annotation Mono:weight=100:size=11", */
     "Symbols Nerd Font:size=12",
+    /* "FantasqueSansM Nerd Font Mono:size=12", */
     "Iosevka:size=12",
-    "FantasqueSansM Nerd Font Mono:size=12",
     "CEF Fonts CJK Mono:size=12",
     "LXGW WenKai Mono:size=12",
     "Noto Color Emoji:size=12",
@@ -253,8 +255,7 @@ static MouseShortcut mshortcuts[] = {
 
 static const char *rgszCopyUrl[] = {
     "/bin/bash", "-c",
-    "sed 's/.*│//g'"
-    " | tr '\n' ' '"
+    "cat"
     " | col -bx"
     " | grep -oE '(http(s)?|ftp(s)?}|file(s)?|git)://[a-zA-Z0-9./@$&%?$\\#=_~+\\\\-]+'"
     " | sort"
@@ -265,8 +266,7 @@ static const char *rgszCopyUrl[] = {
     NULL};
 static const char *rgszOpenUrl[] = {
     "/bin/bash", "-c",
-    "sed 's/.*│//g'"
-    " | tr '\n' ' '"
+    "cat"
     " | col -bx"
     " | grep -oE '(http(s)?|ftp(s)?}|file(s)?|git)://[a-zA-Z0-9./@$&%?$\\#=_~+\\\\-]+'"
     " | sort"

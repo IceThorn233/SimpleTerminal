@@ -901,7 +901,6 @@ void setsel(
     {
         selclear();
     }
-    clipcopy(NULL);
 }
 
 void xsetsel(
@@ -2322,6 +2321,7 @@ void xdrawcursor(
 )
 {
     Color drawcol;
+    XRenderColor colbg;
 
     /* remove the old cursor */
     if (selected(ox, oy))
@@ -2366,12 +2366,25 @@ void xdrawcursor(
             g.fg = defaultfg;
             g.bg = defaultrcs;
         }
+        else if (!(og.mode & ATTR_REVERSE))
+        {
+            unsigned long col = g.bg;
+            g.bg = g.fg;
+            g.fg = col;
+        }
+
+        if (IS_TRUECOL(g.bg))
+        {
+            colbg.alpha = 0xffff;
+            colbg.red = TRUERED(g.bg);
+            colbg.green = TRUEGREEN(g.bg);
+            colbg.blue = TRUEBLUE(g.bg);
+            XftColorAllocValue(xw.dpy, xw.vis, xw.cmap, &colbg, &drawcol);
+        }
         else
         {
-            g.fg = defaultbg;
-            g.bg = defaultcs;
+            drawcol = dc.col[g.bg];
         }
-        drawcol = dc.col[g.bg];
     }
 
     /* draw the new one */
